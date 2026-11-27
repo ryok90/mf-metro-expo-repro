@@ -1,0 +1,74 @@
+diff --git a/dist/modules/asyncRequire.ts b/dist/modules/asyncRequire.ts
+index 34f9698731efa5b0572dce8f7501cf1b857efcc3..b58d8908a0db72a1701926c19bb1cc114c4917e7 100644
+--- a/dist/modules/asyncRequire.ts
++++ b/dist/modules/asyncRequire.ts
+@@ -71,16 +71,13 @@ function getBundlePath(bundlePath: string, bundleOrigin?: string) {
+   return joinComponents(bundleOrigin, bundlePath);
+ }
+ 
+-function buildLoadBundleAsyncWrapper() {
++function buildLoadBundleAsyncWrapper(
++  getLoadBundleAsync: () => typeof globalThis.__loadBundleAsync,
++) {
+   const registry = require('mf:remote-module-registry');
+ 
+-  const __loadBundleAsync =
+-    globalThis[`${__METRO_GLOBAL_PREFIX__ ?? ''}__loadBundleAsync`];
+-
+-  const loadBundleAsync =
+-    __loadBundleAsync as typeof globalThis.__loadBundleAsync;
+-
+   return async (originalBundlePath: string): Promise<void> => {
++    const loadBundleAsync = getLoadBundleAsync();
+     const scope = globalThis.__FEDERATION__.__NATIVE__[__METRO_GLOBAL_PREFIX__];
+ 
+     // entry is always in the root directory of assets associated with remote
+@@ -147,19 +144,36 @@ function buildLoadBundleAsyncWrapper() {
+   };
+ }
+ 
+-// load expo async require if outside expo
+-if (!process.env.EXPO_OS) {
+-  // @expo/metro-runtime/src/async-require/fetchAsync.native.ts requires
+-  // process.env.EXPO_OS to be set but since expo is optional, we set it
+-  // to an empty string as a fallback to prevent reference errors
+-  process.env.EXPO_OS = '';
++const loaderKey = `${__METRO_GLOBAL_PREFIX__ ?? ''}__loadBundleAsync`;
+ 
+-  const {
+-    buildAsyncRequire,
+-  } = require('@expo/metro-runtime/src/async-require/buildAsyncRequire');
++// Expo installs its loader from `expo`'s side effects, which run after this module in a federated
++// host and never under a remote's prefix when `expo` is shared. Keep the federation wrapper
++// installed, take any later assignment as the loader underneath it, and build one on first use
++// when nothing assigned one (the path this module always took outside Expo).
++let underlyingLoader = globalThis[loaderKey] as
++  | typeof globalThis.__loadBundleAsync
++  | undefined;
+ 
+-  global[`${__METRO_GLOBAL_PREFIX__}__loadBundleAsync`] = buildAsyncRequire();
++function getUnderlyingLoader() {
++  if (!underlyingLoader) {
++    if (!process.env.EXPO_OS) {
++      process.env.EXPO_OS = '';
++    }
++    const {
++      buildAsyncRequire,
++    } = require('@expo/metro-runtime/src/async-require/buildAsyncRequire');
++    underlyingLoader = buildAsyncRequire();
++  }
++  return underlyingLoader;
+ }
+ 
+-global[`${__METRO_GLOBAL_PREFIX__}__loadBundleAsync`] =
+-  buildLoadBundleAsyncWrapper();
++const loadBundleAsyncWrapper = buildLoadBundleAsyncWrapper(getUnderlyingLoader);
++
++Object.defineProperty(globalThis, loaderKey, {
++  configurable: true,
++  enumerable: true,
++  get: () => loadBundleAsyncWrapper,
++  set: (loader) => {
++    underlyingLoader = loader;
++  },
++});

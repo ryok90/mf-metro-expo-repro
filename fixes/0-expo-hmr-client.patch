@@ -1,0 +1,66 @@
+diff --git a/build/async-require/hmr.js b/build/async-require/hmr.js
+index 7ff5e3e499d7e2db9321685cfb5b15e0542d8081..bf0d3e42dacd6eaf322a3c539f6a2b358c1289cf 100644
+--- a/build/async-require/hmr.js
++++ b/build/async-require/hmr.js
+@@ -14,6 +14,9 @@ const pendingEntryPoints = [];
+ // @ts-expect-error: Account for multiple versions of pretty-format inside of a monorepo.
+ const prettyFormatFunc = typeof prettyFormat === 'function' ? prettyFormat : prettyFormat.default;
+ let hmrClient = null;
++// The dev server this client is connected to. A bundle served by another server (a Module
++// Federation remote) can't be registered here: Metro resolves the entry against its own root.
++let hmrServerHost = null;
+ let hmrUnavailableReason = null;
+ const buildErrorQueue = new Set();
+ let didConnect = false;
+@@ -62,6 +65,10 @@ function assert(foo, msg) {
+     },
+     registerBundle (requestUrl) {
+         assert(hmrClient, 'Expected HMRClient.setup() call at startup.');
++        const requestHost = requestUrl.match(/^https?:\/\/([^/?#]+)/)?.[1];
++        if (requestHost !== undefined && hmrServerHost !== null && requestHost !== hmrServerHost) {
++            return;
++        }
+         pendingEntryPoints.push(requestUrl);
+         registerBundleEntryPoints(hmrClient);
+     },
+@@ -125,6 +132,7 @@ function assert(foo, msg) {
+         const origin = `${serverScheme}://${serverHost}`;
+         const client = new MetroHMRClient(`${origin}/hot`);
+         hmrClient = client;
++        hmrServerHost = serverHost;
+         pendingEntryPoints.push(// HMRServer understands regular bundle URLs, so prefer that in case
+         // there are any important URL parameters we can't reconstruct from
+         // `setup()`'s arguments.
+diff --git a/src/async-require/hmr.ts b/src/async-require/hmr.ts
+index 7b2687da9386cb2b9ee6c54f36526032db9b2227..e2ea78d1fdc5add2d8704ebcd40c51143f8b9b00 100644
+--- a/src/async-require/hmr.ts
++++ b/src/async-require/hmr.ts
+@@ -34,6 +34,9 @@ const pendingEntryPoints: string[] = [];
+ const prettyFormatFunc = typeof prettyFormat === 'function' ? prettyFormat : prettyFormat.default;
+ 
+ let hmrClient: MetroHMRClient | null = null;
++// The dev server this client is connected to. A bundle served by another server (a Module
++// Federation remote) can't be registered here: Metro resolves the entry against its own root.
++let hmrServerHost: string | null = null;
+ let hmrUnavailableReason: string | null = null;
+ const buildErrorQueue = new Set<unknown>();
+ let didConnect: boolean = false;
+@@ -101,6 +104,10 @@ const HMRClient = {
+ 
+   registerBundle(requestUrl: string) {
+     assert(hmrClient, 'Expected HMRClient.setup() call at startup.');
++    const requestHost = requestUrl.match(/^https?:\/\/([^/?#]+)/)?.[1];
++    if (requestHost !== undefined && hmrServerHost !== null && requestHost !== hmrServerHost) {
++      return;
++    }
+     pendingEntryPoints.push(requestUrl);
+     registerBundleEntryPoints(hmrClient);
+   },
+@@ -187,6 +194,7 @@ const HMRClient = {
+     const origin = `${serverScheme}://${serverHost}`;
+     const client = new MetroHMRClient(`${origin}/hot`);
+     hmrClient = client;
++    hmrServerHost = serverHost;
+ 
+     pendingEntryPoints.push(
+       // HMRServer understands regular bundle URLs, so prefer that in case

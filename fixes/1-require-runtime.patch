@@ -1,0 +1,30 @@
+diff --git a/babel-plugin/patch-require.js b/babel-plugin/patch-require.js
+index 2a1b820134ee49b2e2156617cb78fcf948d54328..098d95a867e3ef81f38f71f0558187884415fcc3 100644
+--- a/babel-plugin/patch-require.js
++++ b/babel-plugin/patch-require.js
+@@ -139,10 +139,13 @@ function metroPatchRequireBabelPlugin() {
+     visitor: {
+       Program: {
+         enter(_, state) {
++          const filename = state.file.opts.filename.replaceAll('\\', '/');
+           // Transform only require.js from metro-runtime
+-          state.shouldTransform = state.file.opts.filename
+-            .replaceAll('\\', '/')
+-            .includes('metro-runtime/src/polyfills/require.js');
++          state.shouldTransform = filename.includes('metro-runtime/src/polyfills/require.js');
++          // Expo CLI swaps in its own require.js. It already defaults the refresh symbols and
++          // prefixes module IDs, but still installs `__r`, `__c`, `__registerSegment` and
++          // `__accept` unprefixed, so a remote's `<prefix>__r(...)` calls find nothing.
++          state.prefixGlobalsOnly = filename.includes('@expo/cli/build/metro-require/require.js');
+           // Perform refreshSymbols transformation only once
+           // Because it is referenced in multiple places
+           state.hasTransformed = {
+@@ -152,7 +155,7 @@ function metroPatchRequireBabelPlugin() {
+         },
+       },
+       MemberExpression(path, state) {
+-        if (!state.shouldTransform) return;
++        if (!state.shouldTransform && !state.prefixGlobalsOnly) return;
+         prefixGlobalNames(path);
+       },
+       AssignmentExpression(path, state) {

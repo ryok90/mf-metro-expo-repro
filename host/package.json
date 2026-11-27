@@ -1,0 +1,19 @@
+{
+  "name": "host",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start --clear",
+    "postinstall": "patch -p1 -N -r - -d node_modules/expo < ../fixes/0-expo-hmr-client.patch"
+  },
+  "dependencies": {
+    "expo": "58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@module-federation/metro": "0.0.0-main-20261127112308",
+    "@module-federation/runtime": "0.0.0-main-20261127112308"
+  }
+}
